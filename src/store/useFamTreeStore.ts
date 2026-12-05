@@ -1,0 +1,353 @@
+import { useEffect, useState } from 'react';
+import {
+  deleteTreeFromCloud,
+  supabase,
+  syncTreeToCloud,
+} from '../services/supabaseClient';
+import type { FamPerson, FamTreeDoc, FamUser } from '../types/famtree';
+
+const STORAGE_KEY = 'famtree_trees_v1';
+const ACTIVE_KEY = 'famtree_active_id_v1';
+
+function createStarterTree(ownerUsername = 'guest', title = 'My FamTree'): FamTreeDoc {
+  const treeId = `tree_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const rootId = 'p_root';
+  const partnerId = 'p_partner';
+  const childId = 'p_child';
+  const unionId = 'u_1';
+
+  return {
+    id: treeId,
+    ownerUsername,
+    title,
+    updatedAt: new Date().toISOString(),
+    people: {
+      [rootId]: {
+        id: rootId,
+        firstName: 'Aarav',
+        lastName: 'Sharma',
+        generation: 0,
+        x: -130,
+        y: 0,
+        isLiving: true,
+        birthDate: '1998-08-15',
+        bio: 'Founder of this family tree.',
+        notifyBirthday: false,
+      },
+      [partnerId]: {
+        id: partnerId,
+        firstName: 'Ananya',
+        lastName: 'Sharma',
+        generation: 0,
+        x: 130,
+        y: 0,
+        isLiving: true,
+        birthDate: '1999-11-04',
+        notifyBirthday: false,
+      },
+      [childId]: {
+        id: childId,
+        firstName: 'Kabir',
+        lastName: 'Sharma',
+        generation: 1,
+        x: 0,
+        y: 190,
+        isLiving: true,
+        birthDate: '2025-03-22',
+        notifyBirthday: false,
+        parentUnionId: unionId,
+      },
+    },
+    unions: {
+      [unionId]: {
+        id: unionId,
+        partner1Id: rootId,
+        partner2Id: partnerId,
+        type: 'married',
+      },
+    },
+  };
+}
+
+export function useFamTreeStore(user: FamUser | null) {
+  const ownerUsername = user?.username || 'guest';
+
+  const [trees, setTrees] = useState<Record<string, FamTreeDoc>>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Object.keys(parsed).length > 0) return parsed;
+      }
+    } catch {
+      // ignore corrupted storage
+    }
+    const starter = createStarterTree(ownerUsername);
+    return { [starter.id]: starter };
+  });
+
+  const [activeTreeId, setActiveTreeId] = useState<string>(() => {
+    const saved = localStorage.getItem(ACTIVE_KEY);
+    return saved || Object.keys(trees)[0];
+  });
+
+  const [syncing, setSyncing] = useState(false);
+
+  // Load user's trees from Supabase when logged in
+  useEffect(() => {
+    if (!supabase || !user?.id) return;
+
+    let cancelled = false;
+    (async () => {
+      setSyncing(true);
+      const { data, error } = await supabase
+        .from('fam_trees')
+        .select('*')
+        .eq('owner_id', user.id)
+        .order('updated_at', { ascending: false });
+
+      if (cancelled) return;
+      setSyncing(false);
+
+      if (!error && data && data.length > 0) {
+        const mapped: Record<string, FamTreeDoc> = {};
+        for (const row of data) {
+          mapped[row.id] = {
+            id: row.id,
+            ownerUsername: user.username,
+            title: row.title,
+            updatedAt: row.updated_at,
+            people: row.people || {},
+            unions: row.unions || {},
+          };
+        }
+        setTrees(mapped);
+        setActiveTreeId(data[0].id);
+      } else if (!error && data && data.length === 0) {
+        // First time signing in: upload current local starter tree to Supabase
+        const current = Object.values(trees)[0];
+        if (current && user.id) {
+          await syncTreeToCloud(current, user.id, user.email);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
+
+  // Persist locally as offline cache
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(trees));
+  }, [trees]);
+
+  useEffect(() => {
+    if (activeTreeId) localStorage.setItem(ACTIVE_KEY, activeTreeId);
+  }, [activeTreeId]);
+
+  const activeTree = trees[activeTreeId] || Object.values(trees)[0];
+
+  async function saveActiveTreeToCloud(treeToSave?: FamTreeDoc) {
+    const target = treeToSave || activeTree;
+    if (!target || !user?.id) return;
+    setSyncing(true);
+    try {
+      await syncTreeToCloud(target, user.id, user.email);
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  function createTree(title?: string) {
+    const count = Object.keys(trees).length + 1;
+    const newTree = createStarterTree(ownerUsername, title?.trim() || `FamTree #${count}`);
+    setTrees((prev) => ({ ...prev, [newTree.id]: newTree }));
+    setActiveTreeId(newTree.id);
+    if (user?.id) {
+      void syncTreeToCloud(newTree, user.id, user.email);
+    }
+    return newTree;
+  }
+
+  function renameTree(treeId: string, newTitle: string) {
+    const trimmed = newTitle.trim();
+    if (!trimmed) return;
+    setTrees((prev) => {
+      const target = prev[treeId];
+      if (!target) return prev;
+      const updated = { ...target, title: trimmed, updatedAt: new Date().toISOString() };
+      if (user?.id) {
+        void syncTreeToCloud(updated, user.id, user.email);
+      }
+      return { ...prev, [treeId]: updated };
+    });
+  }
+
+  function deleteTreeForever(treeId: string) {
+    if (user?.id) {
+      void deleteTreeFromCloud(treeId);
+    }
+    setTrees((prev) => {
+      const next = { ...prev };
+      delete next[treeId];
+      const remainingIds = Object.keys(next);
+      if (remainingIds.length === 0) {
+        const fallback = createStarterTree(ownerUsername, 'My FamTree');
+        setActiveTreeId(fallback.id);
+        if (user?.id) {
+          void syncTreeToCloud(fallback, user.id, user.email);
+        }
+        return { [fallback.id]: fallback };
+      }
+      if (activeTreeId === treeId) {
+        setActiveTreeId(remainingIds[0]);
+      }
+      return next;
+    });
+  }
+
+  function upsertPerson(person: FamPerson) {
+    if (!activeTree) return;
+    const updatedTree: FamTreeDoc = {
+      ...activeTree,
+      updatedAt: new Date().toISOString(),
+      people: { ...activeTree.people, [person.id]: person },
+    };
+    setTrees((prev) => ({ ...prev, [activeTree.id]: updatedTree }));
+    if (user?.id) {
+      void syncTreeToCloud(updatedTree, user.id, user.email);
+    }
+  }
+
+  function addRelative(
+    basePersonId: string,
+    relation: 'child' | 'partner' | 'parent',
+    firstName: string,
+    lastName: string
+  ) {
+    if (!activeTree) return;
+    const base = activeTree.people[basePersonId];
+    if (!base) return;
+
+    const newId = `p_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+    const nextPeople = { ...activeTree.people };
+    const nextUnions = { ...activeTree.unions };
+
+    if (relation === 'partner') {
+      const uId = `u_${Date.now()}`;
+      nextPeople[newId] = {
+        id: newId,
+        firstName,
+        lastName: lastName || base.lastName,
+        generation: base.generation,
+        x: base.x + 250,
+        y: base.y,
+        isLiving: true,
+        notifyBirthday: false,
+      };
+      nextUnions[uId] = { id: uId, partner1Id: base.id, partner2Id: newId, type: 'married' };
+    } else if (relation === 'child') {
+      let union = Object.values(nextUnions).find(
+        (u) => u.partner1Id === base.id || u.partner2Id === base.id
+      );
+      if (!union) {
+        const uId = `u_${Date.now()}`;
+        union = { id: uId, partner1Id: base.id, type: 'married' };
+        nextUnions[uId] = union;
+      }
+      const siblingCount = Object.values(nextPeople).filter(
+        (p) => p.parentUnionId === union!.id
+      ).length;
+      nextPeople[newId] = {
+        id: newId,
+        firstName,
+        lastName: lastName || base.lastName,
+        generation: base.generation + 1,
+        x: base.x + siblingCount * 220 - 80,
+        y: base.y + 190,
+        isLiving: true,
+        notifyBirthday: false,
+        parentUnionId: union.id,
+      };
+    } else if (relation === 'parent') {
+      const uId = base.parentUnionId || `u_${Date.now()}`;
+      const existingUnion = nextUnions[uId];
+      if (!existingUnion) {
+        nextUnions[uId] = { id: uId, partner1Id: newId, type: 'married' };
+        nextPeople[base.id] = { ...base, parentUnionId: uId };
+      } else if (!existingUnion.partner2Id) {
+        nextUnions[uId] = { ...existingUnion, partner2Id: newId };
+      }
+      nextPeople[newId] = {
+        id: newId,
+        firstName,
+        lastName: lastName || base.lastName,
+        generation: base.generation - 1,
+        x: existingUnion ? base.x + 130 : base.x - 130,
+        y: base.y - 190,
+        isLiving: true,
+        notifyBirthday: false,
+      };
+    }
+
+    const updatedTree: FamTreeDoc = {
+      ...activeTree,
+      updatedAt: new Date().toISOString(),
+      people: nextPeople,
+      unions: nextUnions,
+    };
+
+    setTrees((prev) => ({ ...prev, [activeTree.id]: updatedTree }));
+    if (user?.id) {
+      void syncTreeToCloud(updatedTree, user.id, user.email);
+    }
+  }
+
+  function buildShareLink(treeId: string, permission: 'view' | 'edit'): string {
+    const target = trees[treeId];
+    if (!target) return window.location.href;
+    const payload = btoa(encodeURIComponent(JSON.stringify({ permission, tree: target })));
+    const url = new URL(window.location.href);
+    url.searchParams.set('share', payload);
+    return url.toString();
+  }
+
+  function getBirthdayReminderCandidates(): FamPerson[] {
+    if (!activeTree) return [];
+    return Object.values(activeTree.people).filter(
+      (p) =>
+        p.isLiving &&
+        Boolean(p.birthDate) &&
+        !p.notifyBirthday &&
+        p.promptedBirthdayFor !== p.birthDate
+    );
+  }
+
+  function respondToBirthdayPrompt(personId: string, enable: boolean) {
+    if (!activeTree) return;
+    const person = activeTree.people[personId];
+    if (!person) return;
+    upsertPerson({
+      ...person,
+      notifyBirthday: enable,
+      promptedBirthdayFor: person.birthDate,
+    });
+  }
+
+  return {
+    trees: Object.values(trees),
+    activeTree,
+    syncing,
+    setActiveTreeId,
+    saveActiveTreeToCloud,
+    createTree,
+    renameTree,
+    deleteTreeForever,
+    upsertPerson,
+    addRelative,
+    buildShareLink,
+    getBirthdayReminderCandidates,
+    respondToBirthdayPrompt,
+  };
+}
