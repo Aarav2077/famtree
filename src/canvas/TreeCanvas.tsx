@@ -139,7 +139,18 @@ export function TreeCanvas({
           transformOrigin: '0 0',
         }}
       >
-        <svg className="overflow-visible" style={{ position: 'absolute', left: 0, top: 0 }}>
+        <svg
+          width={1}
+          height={1}
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            width: '1px',
+            height: '1px',
+            overflow: 'visible',
+          }}
+        >
           {unionsList.map((u) => {
             const p1 = tree.people[u.partner1Id];
             const p2 = u.partner2Id ? tree.people[u.partner2Id] : undefined;
@@ -157,9 +168,9 @@ export function TreeCanvas({
                     y1={p1.y}
                     x2={p2.x}
                     y2={p2.y}
-                    stroke="var(--accent)"
-                    strokeWidth={2 / Math.max(scale, 0.25)}
-                    strokeOpacity={0.65}
+                    stroke="var(--accent, #86ab97)"
+                    strokeWidth={2.5 / Math.max(scale, 0.25)}
+                    strokeOpacity={0.85}
                   />
                 )}
                 {children.map((child) => {
@@ -170,8 +181,9 @@ export function TreeCanvas({
                       key={child.id}
                       d={d}
                       fill="none"
-                      stroke="var(--edge-default)"
-                      strokeWidth={2 / Math.max(scale, 0.2)}
+                      stroke="var(--edge-default, var(--accent, #86ab97))"
+                      strokeWidth={2.5 / Math.max(scale, 0.2)}
+                      strokeOpacity={0.85}
                     />
                   );
                 })}
