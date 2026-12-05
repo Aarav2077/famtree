@@ -280,12 +280,25 @@ export function useFamTreeStore(user: FamUser | null) {
 
     if (relation === 'partner') {
       const uId = `u_${Date.now()}`;
+      const partnerX = base.x + 280;
+      const shiftAmount = 280;
+      const collisionThreshold = partnerX - 110;
+
+      for (const [personKey, p] of Object.entries(nextPeople)) {
+        if (personKey !== base.id && p.generation === base.generation && p.x >= collisionThreshold) {
+          nextPeople[personKey] = {
+            ...p,
+            x: p.x + shiftAmount,
+          };
+        }
+      }
+
       nextPeople[newId] = {
         id: newId,
         firstName,
         lastName: lastName || base.lastName,
         generation: base.generation,
-        x: base.x + 280,
+        x: partnerX,
         y: base.y,
         isLiving: true,
         notifyBirthday: false,
