@@ -308,16 +308,15 @@ export function useFamTreeStore(user: FamUser | null) {
       const existingChildren = Object.values(nextPeople).filter(
         (p) => p.parentUnionId === union!.id
       );
-      const index = existingChildren.length;
+      const totalChildren = existingChildren.length + 1;
       const spacing = 260;
-      const offset = (index - index / 2) * spacing;
 
       nextPeople[newId] = {
         id: newId,
         firstName,
         lastName: lastName || base.lastName,
         generation: base.generation + 1,
-        x: Math.round(centerX + offset),
+        x: Math.round(centerX + ((totalChildren - 1) - (totalChildren - 1) / 2) * spacing),
         y: base.y + 200,
         isLiving: true,
         notifyBirthday: false,
