@@ -219,6 +219,51 @@ export function useFamTreeStore(user: FamUser | null) {
     }
   }
 
+  function deletePerson(personId: string) {
+    if (!activeTree || !activeTree.people[personId]) return;
+
+    const nextPeople = { ...activeTree.people };
+    delete nextPeople[personId];
+
+    const nextUnions = { ...activeTree.unions };
+    for (const [unionId, union] of Object.entries(nextUnions)) {
+      if (union.partner1Id === personId && union.partner2Id) {
+        nextUnions[unionId] = {
+          ...union,
+          partner1Id: union.partner2Id,
+          partner2Id: undefined,
+        };
+      } else if (union.partner2Id === personId) {
+        nextUnions[unionId] = {
+          ...union,
+          partner2Id: undefined,
+        };
+      } else if (union.partner1Id === personId && !union.partner2Id) {
+        delete nextUnions[unionId];
+        for (const [personKey, person] of Object.entries(nextPeople)) {
+          if (person.parentUnionId === unionId) {
+            nextPeople[personKey] = {
+              ...person,
+              parentUnionId: undefined,
+            };
+          }
+        }
+      }
+    }
+
+    const updatedTree: FamTreeDoc = {
+      ...activeTree,
+      updatedAt: new Date().toISOString(),
+      people: nextPeople,
+      unions: nextUnions,
+    };
+
+    setTrees((prev) => ({ ...prev, [activeTree.id]: updatedTree }));
+    if (user?.id) {
+      void syncTreeToCloud(updatedTree, user.id, user.email);
+    }
+  }
+
   function addRelative(
     basePersonId: string,
     relation: 'child' | 'partner' | 'parent',
@@ -255,16 +300,25 @@ export function useFamTreeStore(user: FamUser | null) {
         union = { id: uId, partner1Id: base.id, type: 'married' };
         nextUnions[uId] = union;
       }
-      const siblingCount = Object.values(nextPeople).filter(
+
+      const p1 = nextPeople[union.partner1Id];
+      const p2 = union.partner2Id ? nextPeople[union.partner2Id] : undefined;
+      const centerX = p1 && p2 ? (p1.x + p2.x) / 2 : base.x;
+
+      const existingChildren = Object.values(nextPeople).filter(
         (p) => p.parentUnionId === union!.id
-      ).length;
+      );
+      const index = existingChildren.length;
+      const spacing = 260;
+      const offset = (index - index / 2) * spacing;
+
       nextPeople[newId] = {
         id: newId,
         firstName,
         lastName: lastName || base.lastName,
         generation: base.generation + 1,
-        x: base.x + siblingCount * 220 - 80,
-        y: base.y + 190,
+        x: Math.round(centerX + offset),
+        y: base.y + 200,
         isLiving: true,
         notifyBirthday: false,
         parentUnionId: union.id,
@@ -344,6 +398,7 @@ export function useFamTreeStore(user: FamUser | null) {
     renameTree,
     deleteTreeForever,
     upsertPerson,
+    deletePerson,
     addRelative,
     buildShareLink,
     getBirthdayReminderCandidates,
