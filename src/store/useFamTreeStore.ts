@@ -13,7 +13,6 @@ function createStarterTree(ownerUsername = 'guest', title = 'My FamTree'): FamTr
   const treeId = `tree_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const rootId = 'p_root';
   const partnerId = 'p_partner';
-  const childId = 'p_child';
   const unionId = 'u_1';
 
   return {
@@ -22,40 +21,39 @@ function createStarterTree(ownerUsername = 'guest', title = 'My FamTree'): FamTr
     title,
     updatedAt: new Date().toISOString(),
     people: {
-      [rootId]: {
-        id: rootId,
-        firstName: 'Aarav',
-        lastName: 'Sharma',
+      p_root_1: {
+        id: 'p_root_1',
+        firstName: 'Parent',
+        lastName: 'One',
         generation: 0,
-        x: -130,
-        y: 0,
+        x: -170,
+        y: -90,
         isLiving: true,
-        birthDate: '1998-08-15',
-        bio: 'Founder of this family tree.',
+        birthDate: '1980-01-01',
         notifyBirthday: false,
       },
-      [partnerId]: {
-        id: partnerId,
-        firstName: 'Ananya',
-        lastName: 'Sharma',
+      p_root_2: {
+        id: 'p_root_2',
+        firstName: 'Parent',
+        lastName: 'Two',
         generation: 0,
-        x: 130,
-        y: 0,
+        x: 170,
+        y: -90,
         isLiving: true,
-        birthDate: '1999-11-04',
+        birthDate: '1982-01-01',
         notifyBirthday: false,
       },
-      [childId]: {
-        id: childId,
-        firstName: 'Kabir',
-        lastName: 'Sharma',
+      p_child_1: {
+        id: 'childId',
+        firstName: 'Child',
+        lastName: 'One',
         generation: 1,
         x: 0,
-        y: 190,
+        y: 110,
         isLiving: true,
-        birthDate: '2025-03-22',
+        birthDate: '2010-01-01',
         notifyBirthday: false,
-        parentUnionId: unionId,
+        parentUnionId: 'u_root_1',
       },
     },
     unions: {
