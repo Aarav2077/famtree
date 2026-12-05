@@ -268,7 +268,8 @@ export function useFamTreeStore(user: FamUser | null) {
     basePersonId: string,
     relation: 'child' | 'partner' | 'parent',
     firstName: string,
-    lastName: string
+    lastName: string,
+    unionId?: string
   ) {
     if (!activeTree) return;
     const base = activeTree.people[basePersonId];
@@ -305,9 +306,12 @@ export function useFamTreeStore(user: FamUser | null) {
       };
       nextUnions[uId] = { id: uId, partner1Id: base.id, partner2Id: newId, type: 'married' };
     } else if (relation === 'child') {
-      let union = Object.values(nextUnions).find(
-        (u) => u.partner1Id === base.id || u.partner2Id === base.id
-      );
+      let union = unionId
+        ? nextUnions[unionId]
+        : Object.values(nextUnions).find(
+            (u) => u.partner1Id === base.id || u.partner2Id === base.id
+          );
+
       if (!union) {
         const uId = `u_${Date.now()}`;
         union = { id: uId, partner1Id: base.id, type: 'married' };

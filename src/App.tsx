@@ -194,6 +194,8 @@ export default function App() {
       {/* Person Inspector Drawer */}
       <InspectorDrawer
         person={selectedPerson}
+        people={activeTree?.people || {}}
+        unions={activeTree?.unions || {}}
         onClose={() => setSelectedPersonId(null)}
         onSavePerson={upsertPerson}
         onDeletePerson={(personId) => {

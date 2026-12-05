@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Bell, Trash2, UserPlus, X } from 'lucide-react';
-import type { FamPerson } from '../types/famtree';
+import type { FamPerson, FamTreeDoc } from '../types/famtree';
 
 interface InspectorDrawerProps {
   person: FamPerson | null;
+  people?: Record<string, FamPerson>;
+  unions?: FamTreeDoc['unions'];
   onClose: () => void;
   onSavePerson: (updated: FamPerson) => void;
   onDeletePerson: (personId: string) => void;
@@ -11,12 +13,15 @@ interface InspectorDrawerProps {
     basePersonId: string,
     relation: 'child' | 'partner' | 'parent',
     firstName: string,
-    lastName: string
+    lastName: string,
+    unionId?: string
   ) => void;
 }
 
 export function InspectorDrawer({
   person,
+  people = {},
+  unions = {},
   onClose,
   onSavePerson,
   onDeletePerson,
@@ -26,14 +31,56 @@ export function InspectorDrawer({
   const [relType, setRelType] = useState<'child' | 'partner' | 'parent'>('child');
   const [relFirst, setRelFirst] = useState('');
   const [relLast, setRelLast] = useState('');
+  const [selectedUnionId, setSelectedUnionId] = useState<string>('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const personUnions = useMemo(() => {
+    if (!person) return [];
+    return Object.values(unions).filter(
+      (u) => u.partner1Id === person.id || u.partner2Id === person.id
+    );
+  }, [person, unions]);
+
+  const availableParentUnions = useMemo(() => {
+    if (!person) return [];
+    return Object.values(unions).filter((u) => {
+      const p1 = people[u.partner1Id];
+      return p1 && p1.generation === person.generation - 1;
+    });
+  }, [person, people, unions]);
 
   useEffect(() => {
     setDraft(person);
     setConfirmDelete(false);
-  }, [person]);
+    if (person) {
+      const matching = Object.values(unions).filter(
+        (u) => u.partner1Id === person.id || u.partner2Id === person.id
+      );
+      setSelectedUnionId(matching[0]?.id || '');
+    } else {
+      setSelectedUnionId('');
+    }
+  }, [person, unions]);
 
   if (!draft) return null;
+
+  function formatUnionLabel(unionId: string) {
+    const u = unions[unionId];
+    if (!u || !draft) return unionId;
+    const otherId = u.partner1Id === draft.id ? u.partner2Id : u.partner1Id;
+    const other = otherId ? people[otherId] : undefined;
+    return other ? `With ${other.firstName} ${other.lastName}` : 'Solo Union';
+  }
+
+  function formatParentUnionLabel(unionId: string) {
+    const u = unions[unionId];
+    if (!u) return unionId;
+    const p1 = people[u.partner1Id];
+    const p2 = u.partner2Id ? people[u.partner2Id] : undefined;
+    const name1 = p1 ? `${p1.firstName} ${p1.lastName}` : 'Parent 1';
+    const name2 = p2 ? `${p2.firstName} ${p2.lastName}` : null;
+    return name2 ? `${name1} & ${name2}` : name1;
+  }
 
   function handleUpdate(e: React.FormEvent) {
     e.preventDefault();
@@ -44,7 +91,13 @@ export function InspectorDrawer({
   function handleAddRel(e: React.FormEvent) {
     e.preventDefault();
     if (!draft || !relFirst.trim()) return;
-    onAddRelative(draft.id, relType, relFirst.trim(), relLast.trim() || draft.lastName);
+    onAddRelative(
+      draft.id,
+      relType,
+      relFirst.trim(),
+      relLast.trim() || draft.lastName,
+      relType === 'child' ? selectedUnionId || undefined : undefined
+    );
     setRelFirst('');
     setRelLast('');
   }
@@ -124,6 +177,29 @@ export function InspectorDrawer({
           />
         </div>
 
+        {availableParentUnions.length > 0 && (
+          <div>
+            <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
+              Assigned Parents / Union
+            </label>
+            <select
+              value={draft.parentUnionId || ''}
+              onChange={(e) =>
+                setDraft({ ...draft, parentUnionId: e.target.value || undefined })
+              }
+              className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none"
+              style={{ background: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
+            >
+              <option value="">Unassigned</option>
+              {availableParentUnions.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {formatParentUnionLabel(u.id)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {draft.isLiving && draft.birthDate && (
           <label
             className="flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-xs"
@@ -182,6 +258,27 @@ export function InspectorDrawer({
           <option value="partner">Partner / Spouse</option>
           <option value="parent">Parent</option>
         </select>
+
+        {relType === 'child' && personUnions.length > 0 && (
+          <div>
+            <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
+              Child with partner
+            </label>
+            <select
+              value={selectedUnionId}
+              onChange={(e) => setSelectedUnionId(e.target.value)}
+              className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none"
+              style={{ background: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
+            >
+              {personUnions.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {formatUnionLabel(u.id)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         <div className="grid grid-cols-2 gap-2">
           <input
             placeholder="First name"
@@ -207,7 +304,6 @@ export function InspectorDrawer({
         </button>
       </form>
 
-      {/* Delete Person Section */}
       <div className="mt-4">
         {!confirmDelete ? (
           <button
