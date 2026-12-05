@@ -317,21 +317,26 @@ export function useFamTreeStore(user: FamUser | null) {
       const p1 = nextPeople[union.partner1Id];
       const p2 = union.partner2Id ? nextPeople[union.partner2Id] : undefined;
       const centerX = p1 && p2 ? (p1.x + p2.x) / 2 : base.x;
+      const targetGen = base.generation + 1;
 
       const existingChildren = Object.values(nextPeople).filter(
         (p) => p.parentUnionId === union!.id
       );
+      const genOccupants = Object.values(nextPeople).filter(
+        (p) => p.generation === targetGen
+      );
+
       const spacing = 280;
       const childX =
-        existingChildren.length === 0
+        existingChildren.length === 0 && genOccupants.length === 0
           ? Math.round(centerX)
-          : Math.max(...existingChildren.map((c) => c.x)) + spacing;
+          : Math.max(...genOccupants.map((p) => p.x)) + spacing;
 
       nextPeople[newId] = {
         id: newId,
         firstName,
         lastName: lastName || base.lastName,
-        generation: base.generation + 1,
+        generation: targetGen,
         x: childX,
         y: base.y + 200,
         isLiving: true,
