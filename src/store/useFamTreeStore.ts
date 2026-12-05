@@ -285,7 +285,7 @@ export function useFamTreeStore(user: FamUser | null) {
         firstName,
         lastName: lastName || base.lastName,
         generation: base.generation,
-        x: base.x + 250,
+        x: base.x + 280,
         y: base.y,
         isLiving: true,
         notifyBirthday: false,
@@ -308,15 +308,18 @@ export function useFamTreeStore(user: FamUser | null) {
       const existingChildren = Object.values(nextPeople).filter(
         (p) => p.parentUnionId === union!.id
       );
-      const totalChildren = existingChildren.length + 1;
-      const spacing = 260;
+      const spacing = 280;
+      const childX =
+        existingChildren.length === 0
+          ? Math.round(centerX)
+          : Math.max(...existingChildren.map((c) => c.x)) + spacing;
 
       nextPeople[newId] = {
         id: newId,
         firstName,
         lastName: lastName || base.lastName,
         generation: base.generation + 1,
-        x: Math.round(centerX + ((totalChildren - 1) - (totalChildren - 1) / 2) * spacing),
+        x: childX,
         y: base.y + 200,
         isLiving: true,
         notifyBirthday: false,
@@ -336,8 +339,8 @@ export function useFamTreeStore(user: FamUser | null) {
         firstName,
         lastName: lastName || base.lastName,
         generation: base.generation - 1,
-        x: existingUnion ? base.x + 130 : base.x - 130,
-        y: base.y - 190,
+        x: existingUnion ? base.x + 170 : base.x - 170,
+        y: base.y - 200,
         isLiving: true,
         notifyBirthday: false,
       };

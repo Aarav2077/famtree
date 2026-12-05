@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Bell, UserPlus, X } from 'lucide-react';
+import { Bell, Trash2, UserPlus, X } from 'lucide-react';
 import type { FamPerson } from '../types/famtree';
 
 interface InspectorDrawerProps {
   person: FamPerson | null;
   onClose: () => void;
   onSavePerson: (updated: FamPerson) => void;
+  onDeletePerson: (personId: string) => void;
   onAddRelative: (
     basePersonId: string,
     relation: 'child' | 'partner' | 'parent',
@@ -18,15 +19,18 @@ export function InspectorDrawer({
   person,
   onClose,
   onSavePerson,
+  onDeletePerson,
   onAddRelative,
 }: InspectorDrawerProps) {
   const [draft, setDraft] = useState<FamPerson | null>(person);
   const [relType, setRelType] = useState<'child' | 'partner' | 'parent'>('child');
   const [relFirst, setRelFirst] = useState('');
   const [relLast, setRelLast] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     setDraft(person);
+    setConfirmDelete(false);
   }, [person]);
 
   if (!draft) return null;
@@ -55,7 +59,10 @@ export function InspectorDrawer({
       }}
     >
       <div className="flex items-center justify-between pb-3">
-        <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
+        <span
+          className="text-xs font-semibold uppercase tracking-wider"
+          style={{ color: 'var(--text-secondary)' }}
+        >
           Person Details
         </span>
         <button onClick={onClose} className="cursor-pointer rounded-full p-1 hover:opacity-75">
@@ -63,7 +70,11 @@ export function InspectorDrawer({
         </button>
       </div>
 
-      <form onSubmit={handleUpdate} className="space-y-3 border-b pb-4" style={{ borderColor: 'var(--border-subtle)' }}>
+      <form
+        onSubmit={handleUpdate}
+        className="space-y-3 border-b pb-4"
+        style={{ borderColor: 'var(--border-subtle)' }}
+      >
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
@@ -114,7 +125,10 @@ export function InspectorDrawer({
         </div>
 
         {draft.isLiving && draft.birthDate && (
-          <label className="flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-xs" style={{ borderColor: 'var(--border-subtle)' }}>
+          <label
+            className="flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-xs"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
             <span className="flex items-center gap-1.5">
               <Bell className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
               <span>Birthday email alert</span>
@@ -149,7 +163,11 @@ export function InspectorDrawer({
         </button>
       </form>
 
-      <form onSubmit={handleAddRel} className="mt-4 space-y-2.5">
+      <form
+        onSubmit={handleAddRel}
+        className="mt-4 space-y-2.5 border-b pb-4"
+        style={{ borderColor: 'var(--border-subtle)' }}
+      >
         <p className="flex items-center gap-1.5 text-xs font-semibold">
           <UserPlus className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
           <span>Add Relative</span>
@@ -188,6 +206,48 @@ export function InspectorDrawer({
           Add to Tree
         </button>
       </form>
+
+      {/* Delete Person Section */}
+      <div className="mt-4">
+        {!confirmDelete ? (
+          <button
+            type="button"
+            onClick={() => setConfirmDelete(true)}
+            className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-medium hover:opacity-85"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--danger, #b84a39)' }}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>Remove {draft.firstName} from Tree</span>
+          </button>
+        ) : (
+          <div className="space-y-2 rounded-xl border p-3" style={{ borderColor: 'var(--border-subtle)' }}>
+            <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+              Remove <strong>{draft.firstName} {draft.lastName}</strong> from this tree?
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="flex-1 cursor-pointer rounded-lg border py-1.5 text-xs"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDeletePerson(draft.id);
+                  setConfirmDelete(false);
+                }}
+                className="flex-1 cursor-pointer rounded-lg py-1.5 text-xs font-medium text-white"
+                style={{ background: 'var(--danger, #b84a39)' }}
+              >
+                Confirm Delete
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </aside>
   );
 }
