@@ -11,8 +11,9 @@ const ACTIVE_KEY = 'famtree_active_id_v1';
 
 function createStarterTree(ownerUsername = 'guest', title = 'My FamTree'): FamTreeDoc {
   const treeId = `tree_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-  const rootId = 'p_root';
-  const partnerId = 'p_partner';
+  const rootId = 'p_root_1';
+  const partnerId = 'p_root_2';
+  const childId = 'p_child_1';
   const unionId = 'u_1';
 
   return {
@@ -21,8 +22,8 @@ function createStarterTree(ownerUsername = 'guest', title = 'My FamTree'): FamTr
     title,
     updatedAt: new Date().toISOString(),
     people: {
-      p_root_1: {
-        id: 'p_root_1',
+      [rootId]: {
+        id: rootId,
         firstName: 'Parent',
         lastName: 'One',
         generation: 0,
@@ -32,8 +33,8 @@ function createStarterTree(ownerUsername = 'guest', title = 'My FamTree'): FamTr
         birthDate: '1980-01-01',
         notifyBirthday: false,
       },
-      p_root_2: {
-        id: 'p_root_2',
+      [partnerId]: {
+        id: partnerId,
         firstName: 'Parent',
         lastName: 'Two',
         generation: 0,
@@ -43,8 +44,8 @@ function createStarterTree(ownerUsername = 'guest', title = 'My FamTree'): FamTr
         birthDate: '1982-01-01',
         notifyBirthday: false,
       },
-      p_child_1: {
-        id: 'childId',
+      [childId]: {
+        id: childId,
         firstName: 'Child',
         lastName: 'One',
         generation: 1,
@@ -53,7 +54,7 @@ function createStarterTree(ownerUsername = 'guest', title = 'My FamTree'): FamTr
         isLiving: true,
         birthDate: '2010-01-01',
         notifyBirthday: false,
-        parentUnionId: 'u_root_1',
+        parentUnionId: unionId,
       },
     },
     unions: {
