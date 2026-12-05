@@ -44,6 +44,7 @@ export default function App() {
     renameTree,
     deleteTreeForever,
     upsertPerson,
+    deletePerson,
     addRelative,
     buildShareLink,
     getBirthdayReminderCandidates,
@@ -195,6 +196,10 @@ export default function App() {
         person={selectedPerson}
         onClose={() => setSelectedPersonId(null)}
         onSavePerson={upsertPerson}
+        onDeletePerson={(personId) => {
+          deletePerson(personId);
+          setSelectedPersonId(null);
+        }}
         onAddRelative={addRelative}
       />
 
