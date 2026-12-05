@@ -65,7 +65,14 @@ export default function App() {
   const activeBirthdayPrompt = birthdayQueue[0] || null;
 
   async function handleSaveTree() {
-    await saveActiveTreeToCloud();
+    if (!user) {
+      setAuthOpen(true);
+      return;
+    }
+
+    const saved = await saveActiveTreeToCloud();
+    if (!saved) return;
+
     setSavedBanner(true);
     setTimeout(() => setSavedBanner(false), 2200);
 
@@ -85,6 +92,7 @@ export default function App() {
     if (user) {
       if (supabase) await supabase.auth.signOut();
       setUser(null);
+      setSelectedPersonId(null);
     } else {
       setAuthOpen(true);
     }
@@ -161,7 +169,15 @@ export default function App() {
             style={{ background: 'var(--accent)' }}
           >
             {savedBanner ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
-            <span>{syncing ? 'Syncing...' : savedBanner ? 'Saved' : 'Save Tree'}</span>
+            <span>
+              {syncing
+                ? 'Syncing...'
+                : savedBanner
+                  ? 'Saved'
+                  : user
+                    ? 'Save Tree'
+                    : 'Sign in to Save'}
+            </span>
           </button>
 
           <button

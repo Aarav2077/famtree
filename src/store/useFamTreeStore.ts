@@ -6,8 +6,13 @@ import {
 } from '../services/supabaseClient';
 import type { FamPerson, FamTreeDoc, FamUser } from '../types/famtree';
 
-const STORAGE_KEY = 'famtree_trees_v1';
-const ACTIVE_KEY = 'famtree_active_id_v1';
+function getStorageKey(userId?: string) {
+  return userId ? `famtree_trees_v1_${userId}` : 'famtree_trees_v1_guest';
+}
+
+function getActiveKey(userId?: string) {
+  return userId ? `famtree_active_id_v1_${userId}` : 'famtree_active_id_v1_guest';
+}
 
 function createStarterTree(ownerUsername = 'guest', title = 'My FamTree'): FamTreeDoc {
   const treeId = `tree_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -68,33 +73,45 @@ function createStarterTree(ownerUsername = 'guest', title = 'My FamTree'): FamTr
   };
 }
 
+function loadCachedTrees(userId: string | undefined, ownerUsername: string): Record<string, FamTreeDoc> {
+  try {
+    const raw = localStorage.getItem(getStorageKey(userId));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Object.keys(parsed).length > 0) return parsed;
+    }
+  } catch {
+    // ignore corrupted storage
+  }
+  const starter = createStarterTree(ownerUsername);
+  return { [starter.id]: starter };
+}
+
 export function useFamTreeStore(user: FamUser | null) {
   const ownerUsername = user?.username || 'guest';
+  const userId = user?.id;
 
-  const [trees, setTrees] = useState<Record<string, FamTreeDoc>>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && Object.keys(parsed).length > 0) return parsed;
-      }
-    } catch {
-      // ignore corrupted storage
-    }
-    const starter = createStarterTree(ownerUsername);
-    return { [starter.id]: starter };
-  });
+  const [trees, setTrees] = useState<Record<string, FamTreeDoc>>(() =>
+    loadCachedTrees(userId, ownerUsername)
+  );
 
   const [activeTreeId, setActiveTreeId] = useState<string>(() => {
-    const saved = localStorage.getItem(ACTIVE_KEY);
-    return saved || Object.keys(trees)[0];
+    const saved = localStorage.getItem(getActiveKey(userId));
+    const initial = loadCachedTrees(userId, ownerUsername);
+    return saved && initial[saved] ? saved : Object.keys(initial)[0];
   });
 
   const [syncing, setSyncing] = useState(false);
 
-  // Load user's trees from Supabase when logged in
+  // Switch between guest cache and authenticated user's Supabase account
   useEffect(() => {
-    if (!supabase || !user?.id) return;
+    // Reset local state to the scoped cache for this userId (or clean guest tree on logout)
+    const scoped = loadCachedTrees(userId, ownerUsername);
+    setTrees(scoped);
+    const savedActive = localStorage.getItem(getActiveKey(userId));
+    setActiveTreeId(savedActive && scoped[savedActive] ? savedActive : Object.keys(scoped)[0]);
+
+    if (!supabase || !userId) return;
 
     let cancelled = false;
     (async () => {
@@ -102,31 +119,33 @@ export function useFamTreeStore(user: FamUser | null) {
       const { data, error } = await supabase
         .from('fam_trees')
         .select('*')
-        .eq('owner_id', user.id)
+        .eq('owner_id', userId)
         .order('updated_at', { ascending: false });
 
       if (cancelled) return;
       setSyncing(false);
 
-      if (!error && data && data.length > 0) {
-        const mapped: Record<string, FamTreeDoc> = {};
-        for (const row of data) {
-          mapped[row.id] = {
-            id: row.id,
-            ownerUsername: user.username,
-            title: row.title,
-            updatedAt: row.updated_at,
-            people: row.people || {},
-            unions: row.unions || {},
-          };
-        }
-        setTrees(mapped);
-        setActiveTreeId(data[0].id);
-      } else if (!error && data && data.length === 0) {
-        // First time signing in: upload current local starter tree to Supabase
-        const current = Object.values(trees)[0];
-        if (current && user.id) {
-          await syncTreeToCloud(current, user.id, user.email);
+      if (!error && data) {
+        if (data.length > 0) {
+          const mapped: Record<string, FamTreeDoc> = {};
+          for (const row of data) {
+            mapped[row.id] = {
+              id: row.id,
+              ownerUsername: user.username,
+              title: row.title,
+              updatedAt: row.updated_at,
+              people: row.people || {},
+              unions: row.unions || {},
+            };
+          }
+          setTrees(mapped);
+          setActiveTreeId((prev) => (prev && mapped[prev] ? prev : data[0].id));
+        } else {
+          // Brand new account with no cloud trees yet: start fresh and save starter tree to their account
+          const freshStarter = createStarterTree(user.username, 'My FamTree');
+          setTrees({ [freshStarter.id]: freshStarter });
+          setActiveTreeId(freshStarter.id);
+          await syncTreeToCloud(freshStarter, userId, user.email);
         }
       }
     })();
@@ -134,25 +153,28 @@ export function useFamTreeStore(user: FamUser | null) {
     return () => {
       cancelled = true;
     };
-  }, [user?.id]);
+  }, [userId]);
 
-  // Persist locally as offline cache
+  // Persist locally scoped strictly to the current account (or guest)
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(trees));
-  }, [trees]);
+    localStorage.setItem(getStorageKey(userId), JSON.stringify(trees));
+  }, [trees, userId]);
 
   useEffect(() => {
-    if (activeTreeId) localStorage.setItem(ACTIVE_KEY, activeTreeId);
-  }, [activeTreeId]);
+    if (activeTreeId) {
+      localStorage.setItem(getActiveKey(userId), activeTreeId);
+    }
+  }, [activeTreeId, userId]);
 
   const activeTree = trees[activeTreeId] || Object.values(trees)[0];
 
-  async function saveActiveTreeToCloud(treeToSave?: FamTreeDoc) {
+  async function saveActiveTreeToCloud(treeToSave?: FamTreeDoc): Promise<boolean> {
     const target = treeToSave || activeTree;
-    if (!target || !user?.id) return;
+    if (!target || !user?.id) return false;
     setSyncing(true);
     try {
       await syncTreeToCloud(target, user.id, user.email);
+      return true;
     } finally {
       setSyncing(false);
     }
